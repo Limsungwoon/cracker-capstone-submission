@@ -1,0 +1,70 @@
+# [variant] Swin-T + UperNet + full-resolution residual refinement decoder (image conv skips at 1/2, 1/1). Everything else is the vanilla bcl256 recipe.
+# Vanilla Swin-T + UperNet, recipe of the Swin Transformer paper (Liu et al., ICCV 2021), semantic segmentation.
+# Source of every value marked [official]: SwinTransformer/Swin-Transformer-Semantic-Segmentation
+#   configs/swin/upernet_swin_tiny_patch4_window7_512x512_160k_ade20k.py
+#   configs/_base_/models/upernet_swin.py, configs/_base_/datasets/ade20k.py (mmseg 0.x defaults)
+# Values marked [BCL] are the only adaptations to this dataset.
+
+experiment: swin_hires_bcl256
+seed: 42
+run_root: experiments/swin_hires_bcl256/runs
+
+data:
+  manifest: manifests/split.csv          # team-fixed BridgeCrack_256 split (build_manifest.py): train 8789 / val 1099 / test 1098, extra_test_deepcrack 217
+  mask_rule: "mask png > 0 = crack (class 1), else background (class 0)"   # BridgeCrack_256 masks: 255 = crack, 0 = background
+  base_scale: 256        # [BCL] native BCL size; plays the role of ADE20K's (2048, 512) scale
+  ratio_range: [0.5, 2.0]   # [official] random rescale of the base scale, keep ratio
+  crop_size: 256         # [BCL] official 512 crop on ~512px ADE images -> crop = base scale here
+  cat_max_ratio: 0.75    # [official] RandomCrop retry rule (10 tries), implemented as in mmseg 0.x
+  flip_prob: 0.5         # [official] horizontal flip only
+  photometric: mmseg_0x_PhotoMetricDistortion   # [official] brightness_delta 32, contrast (0.5,1.5), saturation (0.5,1.5), hue_delta 18
+  mean: [123.675, 116.28, 103.53]   # [official] RGB, 0-255 scale
+  std: [58.395, 57.12, 57.375]
+  ignore_index: 255      # [official] seg pad value
+  image_interp: bilinear # [official] mmcv imrescale default
+  label_interp: nearest  # [official]
+  test: whole image at native size (base scale), single scale, no flip   # [official] test_cfg mode whole; [BCL] native size
+
+model:
+  backbone: torchvision SwinTransformer == Swin-T (embed 96, depths 2-2-6-2, heads 3-6-12-24, window 7, mlp 4, qkv_bias)
+  pretrained: IMAGENET1K_V1 (torch hub cache swin_t-704ceda3.pth, top-1 81.47); strict load of backbone features
+  drop_path_rate: 0.3    # [official]
+  out_indices: [0, 1, 2, 3]
+  out_norms: true        # [official] a new LayerNorm per output stage (norm0..norm3)
+  decode_head: {type: UPerHead, in_channels: [96, 192, 384, 768], pool_scales: [1, 2, 3, 6], channels: 512, dropout: 0.1, norm: BatchNorm2d, align_corners: false}
+  head: hires_residual   # [variant] UNETR-style full-resolution skip decoder added to the UperNet 1/4 logits (src/model.py HiResRefine)
+  auxiliary_head: {type: FCNHead, in_index: 2, in_channels: 384, channels: 256, num_convs: 1, concat_input: false, dropout: 0.1, norm: BatchNorm2d, loss_weight: 0.4}
+  num_classes: 2         # [BCL] background, crack
+
+loss:
+  type: CrossEntropy (softmax), ignore_index 255
+  reduction: "mean over all label pixels, ignored pixels contribute 0 (mmseg 0.x avg_non_ignore=False)"
+  decode_weight: 1.0
+  aux_weight: 0.4
+
+optimizer:
+  type: AdamW            # [official]
+  lr: 6.0e-5
+  betas: [0.9, 0.999]
+  weight_decay: 0.01
+  no_decay: "params whose mmseg name contains absolute_pos_embed / relative_position_bias_table / norm -> backbone LayerNorms (incl. patch-embed and patch-merging norms, out norms) and relative_position_bias_table; decode/aux BatchNorm KEEP decay (mmseg ConvModule names them 'bn')"
+
+schedule:
+  total_iters: 160000    # [official] 160k iterations
+  batch_size: 16         # [official] 8 GPUs x 2 images
+  warmup: linear         # [official]
+  warmup_iters: 1500
+  warmup_ratio: 1.0e-6
+  policy: poly
+  power: 1.0
+  min_lr: 0.0
+  by_epoch: false
+
+runtime:
+  amp: bfloat16          # official used fp16 mixed precision; bf16 is the safer equivalent on this GPU
+  cudnn_benchmark: true  # not deterministic (speed); seeds still fixed
+  workers: 4
+  log_interval: 50
+  eval_interval: 4000    # val monitoring only (official evaluates at 16k intervals)
+  checkpoint_interval: 4000
+  report_checkpoints: [final, best_val]   # primary = final iteration (paper protocol); secondary = best val crack IoU

@@ -1,0 +1,9 @@
+{
+  "checkpoint": "/content/drive/MyDrive/capstone/runs/wavelet_geometry_20261122_141225/best.pth",
+  "dataset_zip": "/content/drive/MyDrive/capstone/01_dataset/BridgeCrack_256.zip",
+  "batch_size": 4,
+  "workers": 2,
+  "threshold": 0.5,
+  "normalization": "RGB/255",
+  "skimage_version": "0.26.0"
+}
