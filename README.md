@@ -28,6 +28,6 @@ python inspect_sample.py --id c326 --output c326_comparison.png
 
 - [CSWin 최종 평가](code/cswin/evaluate_square_final.py), [Colab 노트북](code/cswin/BCL256_SquareW7_Final_Test_Colab.ipynb), [학습 소스](code/cswin/training/). 새 추론에는 원래 `cswinunetr` 패키지와 [Square W7 26 epoch 가중치](https://drive.google.com/file/d/1hN_AuE2v5hvsgv7PJ1Uz0-fwJf1X0S3d/view)가 필요합니다.
 - [ConvNeXt 최종 평가](code/convnext/evaluate_wavelet_final.py). 새 추론에는 원 실행 노트북의 설정·모델 로더와 Haar Wavelet 9 epoch 가중치가 필요합니다.
-- [Swin 최종 평가](code/swin/evaluate_hires_final.py). 새 추론에는 원래 실험 패키지와 72,000 iteration의 `best_val.pt`가 필요합니다.
+- [Swin 최종 평가](code/swin/evaluate_hires_final.py). 새 추론에는 원래 실험 패키지와 `best_val.pt` (72 epoch 표기: 1,000 iteration을 1단위로 환산한 값이며, 데이터셋 전체 순회 횟수는 아님)가 필요합니다.
 
 새 추론에는 데이터와 모델별 원래 실행 환경이 필요합니다. ConvNeXt와 Swin의 최종 평가 가중치는 확인 가능한 보관 자료에서 원본을 찾지 못했습니다.
